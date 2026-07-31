@@ -5,6 +5,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
+import org.jetbrains.annotations.Nullable;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -57,7 +59,8 @@ public final class ElytraConversionHandler {
 
 		frame.discard();
 
-		if (!level.getBlockState(barrelPos).canBeReplaced()) {
+		BlockState existing = getLoadedBlockState(level, barrelPos);
+		if (existing != null && !existing.canBeReplaced()) {
 			level.destroyBlock(barrelPos, true);
 		}
 
@@ -65,7 +68,8 @@ public final class ElytraConversionHandler {
 		BlockState barrelState = Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, barrelFacing);
 		level.setBlock(barrelPos, barrelState, 3);
 
-		BlockEntity blockEntity = level.getBlockEntity(barrelPos);
+		LevelChunk barrelChunk = level.getChunkSource().getChunkNow(barrelPos.getX() >> 4, barrelPos.getZ() >> 4);
+		BlockEntity blockEntity = barrelChunk != null ? barrelChunk.getBlockEntity(barrelPos) : null;
 		if (blockEntity instanceof RandomizableContainerBlockEntity container) {
 			container.setLootTable(StructureLootTables.END_SHIP_ELYTRA, barrelPos.asLong());
 			container.setChanged();
@@ -74,7 +78,8 @@ public final class ElytraConversionHandler {
 		InstancedChestScanner.notifyFairLootContainer(
 			level,
 			barrelPos,
-			new StructureLootTables.FairLootMarker(true, true)
+			new StructureLootTables.FairLootMarker(true, true),
+			StructureLootTables.END_SHIP_ELYTRA
 		);
 
 		FairStructureLootMain.LOGGER.debug(
@@ -123,7 +128,8 @@ public final class ElytraConversionHandler {
 			for (int dy = -3; dy <= 3; dy++) {
 				for (int dz = -radius; dz <= radius; dz++) {
 					cursor.setWithOffset(center, dx, dy, dz);
-					if (!level.getBlockState(cursor).is(Blocks.CHEST)) {
+					BlockState state = getLoadedBlockState(level, cursor);
+					if (state == null || !state.is(Blocks.CHEST)) {
 						continue;
 					}
 					chests.add(cursor.immutable());
@@ -159,11 +165,27 @@ public final class ElytraConversionHandler {
 		if (midpoint.distSqr(framePos) > (double) SHIP_CHEST_SEARCH_RADIUS * SHIP_CHEST_SEARCH_RADIUS) {
 			return Optional.empty();
 		}
-		BlockState state = level.getBlockState(midpoint);
+		BlockState state = getLoadedBlockState(level, midpoint);
+		if (state == null) {
+			return Optional.empty();
+		}
 		if (!state.canBeReplaced() && !state.is(Blocks.STRUCTURE_BLOCK)) {
 			return Optional.empty();
 		}
 		return Optional.of(midpoint);
+	}
+
+	/**
+	 * Reads block state from an already-loaded chunk only.
+	 * Never use {@code level.getBlockState} here — under C2ME that can force-load and stall.
+	 */
+	@Nullable
+	private static BlockState getLoadedBlockState(ServerLevel level, BlockPos pos) {
+		LevelChunk chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+		if (chunk == null) {
+			return null;
+		}
+		return chunk.getBlockState(pos);
 	}
 
 	private static Direction directionToward(BlockPos from, BlockPos to, Direction fallback) {

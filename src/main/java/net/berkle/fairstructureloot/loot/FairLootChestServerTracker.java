@@ -7,6 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.Nullable;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
@@ -65,7 +66,7 @@ public final class FairLootChestServerTracker {
 		if (entry == null || entry.lootTableId() == null) {
 			return null;
 		}
-		return ResourceKey.create(net.minecraft.core.registries.Registries.LOOT_TABLE, entry.lootTableId());
+		return ResourceKey.create(Registries.LOOT_TABLE, entry.lootTableId());
 	}
 
 	public static void clear() {

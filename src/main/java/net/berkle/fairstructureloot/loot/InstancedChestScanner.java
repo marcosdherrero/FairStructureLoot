@@ -1,15 +1,19 @@
 package net.berkle.fairstructureloot.loot;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import org.jetbrains.annotations.Nullable;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
-
-import java.util.ArrayList;
-import java.util.List;
+import net.minecraft.world.level.storage.loot.LootTable;
 
 import net.berkle.fairstructureloot.network.FairStructureLootNetworking;
 import net.berkle.fairstructureloot.network.SyncFairLootChestsPayload;
@@ -19,13 +23,16 @@ import net.berkle.fairstructureloot.loot.StructureLootTables.FairLootMarker;
 /**
  * Syncs fair-loot container positions to clients when chunks load or players join.
  * Join sync scans the player's view-distance square of loaded chunks (batched payload).
+ * <p>
+ * Never call {@code level.getBlockEntity}/{@code getBlockState} from scan/HUD notify paths —
+ * that can force-load under C2ME and deadlock the server thread (watchdog).
  */
 public final class InstancedChestScanner {
 
 	private InstancedChestScanner() {
 	}
 
-	/** Notifies players tracking this chunk about a newly loaded fair-loot container. */
+	/** Notifies players tracking this chunk about newly loaded fair-loot containers. */
 	public static void scanChunk(ServerLevel level, LevelChunk chunk) {
 		ChunkPos chunkPos = chunk.getPos();
 		for (BlockEntity blockEntity : chunk.getBlockEntities().values()) {
@@ -33,7 +40,8 @@ public final class InstancedChestScanner {
 			if (!marker.fairLoot()) {
 				continue;
 			}
-			notifyPlayersWithChunk(level, chunkPos, blockEntity.getBlockPos(), marker);
+			ResourceKey<LootTable> lootTable = StructureLootTables.resolveLootTable(blockEntity);
+			notifyPlayersWithChunk(level, chunkPos, blockEntity.getBlockPos(), marker, lootTable);
 		}
 	}
 
@@ -61,7 +69,28 @@ public final class InstancedChestScanner {
 
 	/** Notifies all players tracking a position that a fair-loot container exists (e.g. after elytra conversion). */
 	public static void notifyFairLootContainer(ServerLevel level, BlockPos pos, FairLootMarker marker) {
-		notifyPlayersWithChunk(level, ChunkPos.containing(pos), pos, marker);
+		notifyFairLootContainer(level, pos, marker, null);
+	}
+
+	/**
+	 * Same as {@link #notifyFairLootContainer(ServerLevel, BlockPos, FairLootMarker)} but with a known loot table.
+	 * Prefer passing the table (or an already-held BE's resolved table) so notify never looks up block entities.
+	 */
+	public static void notifyFairLootContainer(
+		ServerLevel level,
+		BlockPos pos,
+		FairLootMarker marker,
+		@Nullable ResourceKey<LootTable> lootTable
+	) {
+		ResourceKey<LootTable> resolved = lootTable;
+		if (resolved == null) {
+			// Last resort: in-memory chunk only — never Level.getBlockEntity (C2ME force-load).
+			LevelChunk chunk = level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+			if (chunk != null) {
+				resolved = StructureLootTables.resolveLootTable(chunk.getBlockEntity(pos));
+			}
+		}
+		notifyPlayersWithChunk(level, ChunkPos.containing(pos), pos, marker, resolved);
 	}
 
 	private static void collectFairLootEntries(
@@ -76,13 +105,8 @@ public final class InstancedChestScanner {
 				continue;
 			}
 			BlockPos pos = blockEntity.getBlockPos().immutable();
-			FairLootChestServerTracker.set(
-				dimension,
-				pos,
-				true,
-				marker.perPlayerIndicator(),
-				StructureLootTables.resolveLootTable(blockEntity)
-			);
+			ResourceKey<LootTable> lootTable = StructureLootTables.resolveLootTable(blockEntity);
+			FairLootChestServerTracker.set(dimension, pos, true, marker.perPlayerIndicator(), lootTable);
 			entries.add(new SyncFairLootChestsPayload.Entry(
 				dimension,
 				pos,
@@ -95,10 +119,9 @@ public final class InstancedChestScanner {
 		ServerLevel level,
 		ChunkPos chunkPos,
 		BlockPos pos,
-		FairLootMarker marker
+		FairLootMarker marker,
+		@Nullable ResourceKey<LootTable> lootTable
 	) {
-		BlockEntity blockEntity = level.getBlockEntity(pos);
-		var lootTable = StructureLootTables.resolveLootTable(blockEntity);
 		for (ServerPlayer player : level.players()) {
 			if (player.level() != level) {
 				continue;

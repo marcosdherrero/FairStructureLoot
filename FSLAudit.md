@@ -26,6 +26,7 @@ These mirror `.cursor/rules/fairstructureloot.mdc` for contributors without Curs
 
 - Verify targets with `.minecraft-api/<version>/` or `javap` — compile success ≠ runtime mixin success
 - **Block entity unload:** never `level.getBlockState()` during chunk unload; use `getChunkSource().getChunkNow()` + `chunk.getBlockState(pos)` (C2ME/async chunk systems deadlock otherwise)
+- **Chunk scan / HUD sync:** never `level.getBlockEntity()` / `level.getBlockState()` — pass the held BE / known loot table, or `getChunkNow()` only (C2ME `getChunkBlocking` → watchdog)
 - Avoid `@ModifyVariable` on compiler-generated lambda names; prefer `@Redirect` with `@Shadow` for static helpers
 - Trial spawner ominous drops: capture target entity via redirect on `selectEntityToSpawnItemAbove`
 
@@ -40,6 +41,33 @@ These mirror `.cursor/rules/fairstructureloot.mdc` for contributors without Curs
 ---
 
 ## Audit history
+
+### 2026-07-31 — C2ME chunk-scan watchdog fix (v1.0.2)
+
+**Scope:** Port live **1.0.1** server jar features into git (repo was still 1.0.0), then fix the Menace SMP watchdog crash under C2ME.
+
+#### Root cause
+
+In **1.0.1**, `InstancedChestScanner.notifyPlayersWithChunk` called `level.getBlockEntity(pos)` while notifying clients after a chunk scan. Under C2ME that force-loads via `getChunkBlocking` while chunk load/scan is already in progress → server thread stalls → Watchdog kill (seen in `minecraft:the_end` during End chunk upgrade, 2026-07-20).
+
+#### Fix (1.0.2)
+
+- Resolve loot table from the **already-held** `BlockEntity` in `scanChunk` / `collectFairLootEntries`, or pass a known table (e.g. `END_SHIP_ELYTRA`) on elytra notify — never `level.getBlockEntity` on this path
+- Last-resort BE lookup uses `getChunkNow` + `chunk.getBlockEntity` only
+- Harden `ElytraConversionHandler` nearby-chest / midpoint checks with `getChunkNow` + `chunk.getBlockState`
+- Bring 1.0.1 support classes into source: `FairLootChunkScanQueue`, `FairLootChestServerTracker`, deferred join sync, `markFairLootChest(..., lootTable)` tracker wiring
+
+#### Files
+
+- `InstancedChestScanner`, `FairLootChunkScanQueue`, `FairLootChestServerTracker`
+- `ModServerEvents`, `FairStructureLootNetworking`, `LootChestBreakHandler`, `ElytraConversionHandler`
+- `gradle.properties` → **1.0.2**; rules + this audit note
+
+#### Deploy
+
+Replace `fairstructureloot-1.0.1-Minecraft26.1.2.jar` with `fairstructureloot-1.0.2-Minecraft26.1.2.jar` on the server (lagless.gg / Menace).
+
+---
 
 ### 2026-07-09 — Pre-GitHub release audit (v1.0.0)
 
