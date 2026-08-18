@@ -101,7 +101,7 @@ public final class FairLootBreakHintOverlay implements HudElement {
 			return;
 		}
 		Minecraft minecraft = Minecraft.getInstance();
-		if (minecraft.options.hideGui || minecraft.font == null) {
+		if (minecraft.gui.hud.isHidden() || minecraft.font == null) {
 			return;
 		}
 

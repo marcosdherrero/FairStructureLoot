@@ -36,10 +36,10 @@ public final class FairLootIndicatorHelper {
 	}
 
 	public static Optional<State> fromCrosshairTarget(Minecraft minecraft) {
-		if (minecraft.player == null || minecraft.level == null || minecraft.screen != null) {
+		if (minecraft.player == null || minecraft.level == null || minecraft.gui.screen() != null) {
 			return Optional.empty();
 		}
-		if (minecraft.options.hideGui) {
+		if (minecraft.gui.hud.isHidden()) {
 			return Optional.empty();
 		}
 		HitResult hit = minecraft.hitResult;

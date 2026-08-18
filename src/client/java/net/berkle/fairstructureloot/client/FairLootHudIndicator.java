@@ -21,7 +21,7 @@ public final class FairLootHudIndicator implements HudElement {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker tickCounter) {
 		Minecraft minecraft = Minecraft.getInstance();
-		if (minecraft.options.hideGui) {
+		if (minecraft.gui.hud.isHidden()) {
 			return;
 		}
 		FairLootIndicatorHelper.fromCrosshairTarget(minecraft).ifPresent(state -> {
