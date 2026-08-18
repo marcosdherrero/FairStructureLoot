@@ -6,6 +6,8 @@
 
 Fabric mod for **Minecraft Java 26.1.2** — per-player instanced loot for structure chests, barrels, pots, dispensers, vaults, and trial spawner rewards. A focused [Lootr](https://www.curseforge.com/minecraft/mc-mods/lootr-fabric)-style experience scoped to registered structure groups, using vanilla loot tables so balance stays faithful to vanilla.
 
+Version history (C2ME watchdog fix, HUD, 26.2 port): [Changelog](CHANGELOG.md).
+
 ## Requirements
 
 - Java 25+
@@ -237,6 +239,10 @@ Output JAR: `build/libs/fairstructureloot-1.0.1-Minecraft26.1.2.jar`
 
 - **Doc images:** `docs/assets/` (mod icon, HUD triangles). Toast icon: `docs/toast-icon-three-triangles.png`. Regenerate all: `python scripts/generate-readme-assets.py`
 - **Audit history & Cursor rules:** [FSLAudit.md](FSLAudit.md) (agent guidance; local `.cursor/rules/` is gitignored)
+
+## Changelog
+
+Player and developer notes for 1.0.0–1.0.2 and the Minecraft 26.1.2 → 26.2 retarget: [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
